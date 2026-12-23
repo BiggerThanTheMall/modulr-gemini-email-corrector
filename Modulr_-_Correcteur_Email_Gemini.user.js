@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Modulr - Correcteur Email Gemini
 // @namespace    http://tampermonkey.net/
-// @version      3.4.1
+// @version      3.4.2
 // @description  Corrige le corps des emails via Gemini dans Modulr - Style professionnel LTOA avec base d'exemples anonymisée
 // @author       Mainteneurs du projet
 // @match        https://courtage.modulr.fr/fr/scripts/documents/documents_send.php*
@@ -698,7 +698,8 @@ BROUILLON À RÉÉCRIRE :`;
     function showNotification(message) {
         const notif = document.createElement('div');
         notif.textContent = message;
-        notif.style.cssText = 'position:fixed;top:20px;right:20px;padding:12px 20px;background:#4CAF50;color:white;border-radius:4px;z-index:99999;box-shadow:0 2px 8px rgba(0,0,0,0.2);font-family:sans-serif;';
+        notif.role = 'status';
+        notif.style.cssText = 'position:fixed;top:64px;right:16px;max-width:min(360px,85vw);padding:10px 14px;background:var(--mdr-color-surface,#fff);color:var(--mdr-color-text,#131f2e);border:1px solid var(--mdr-color-border,#d2dae0);border-inline-start:4px solid var(--mdr-color-primary,#688396);border-radius:var(--mdr-radius-md,8px);z-index:99999;box-shadow:0 6px 18px #131f2e24;font:inherit;pointer-events:none';
         document.body.appendChild(notif);
         setTimeout(() => notif.remove(), 3000);
     }
