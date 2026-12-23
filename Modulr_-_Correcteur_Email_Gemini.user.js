@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Modulr - Correcteur Email Gemini
 // @namespace    http://tampermonkey.net/
-// @version      3.4.2
+// @version      3.4.3
 // @description  Corrige le corps des emails via Gemini dans Modulr - Style professionnel LTOA avec base d'exemples anonymisée
 // @author       Mainteneurs du projet
 // @match        https://courtage.modulr.fr/fr/scripts/documents/documents_send.php*
@@ -487,11 +487,10 @@ BROUILLON À RÉÉCRIRE :`;
     function getMessageContent() {
         const recipient = extractRecipientMetadata();
 
-        let iframe = document.querySelector('iframe[id^="body_ifr"]')
-            || document.querySelector('iframe[id*="_ifr"]')
-            || document.querySelector('.tox-edit-area iframe');
-
-        if (!iframe) return null;
+        const editors=document.querySelectorAll('iframe#sent_email_editor_ifr');
+        const legacy=document.querySelectorAll('iframe[id^="body_ifr"],.tox-edit-area iframe');
+        const iframe=editors.length===1?editors[0]:!editors.length && legacy.length===1?legacy[0]:null;
+        if(!iframe)return null;
 
         let iframeDoc;
         try { iframeDoc = iframe.contentDocument || iframe.contentWindow.document; }
@@ -505,18 +504,25 @@ BROUILLON À RÉÉCRIRE :`;
         let messageElements = [];
 
         for (const child of children) {
-            if (child.querySelector('img') || child.querySelector('table') || child.innerHTML.includes('--')) break;
+            if (child.matches('table,img,blockquote,[data-mce-type="bookmark"],.signature,[data-signature]') ||
+                child.querySelector('img,table,blockquote') || /^--(?:\s|$)/.test(child.textContent.trim())) break;
             if (child.tagName === 'DIV' || child.tagName === 'P') {
                 messageHtml += child.outerHTML;
                 messageElements.push(child);
             }
         }
 
-        const text = (messageElements.length === 0) ? (body.innerText || body.textContent) : messageHtml.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
+        if(!messageElements.length && body.querySelector('img,table,blockquote,.signature,[data-signature]'))return null;
+        const text=messageElements.length ? messageElements.map(el=>{
+            const copy=el.cloneNode(true);
+            copy.querySelectorAll('br').forEach(br=>br.replaceWith('\n'));
+            return copy.textContent;
+        }).join('\n').trim() : (body.innerText||body.textContent||'').trim();
+        if (!text || /^--(?:\s|$)/.test(text))return null;
 
         const context = extractThreadContext(body, messageElements);
 
-        return { text: text, elements: messageElements, body: body, useFullBody: (messageElements.length === 0), recipient: recipient, context: context };
+        return { iframe, text: text, elements: messageElements, body: body, useFullBody: (messageElements.length === 0), recipient: recipient, context: context };
     }
 
     // ============================================
@@ -573,8 +579,10 @@ BROUILLON À RÉÉCRIRE :`;
         return new Promise((resolve, reject) => {
             GM_xmlhttpRequest({
                 method: 'POST',
-                url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-                headers: { 'Content-Type': 'application/json' },
+                url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+                headers: { 'Content-Type': 'application/json','x-goog-api-key':apiKey },
+                timeout:30000,
+                ontimeout:()=>reject(new Error('Délai dépassé.')),
                 data: JSON.stringify({
                     contents: [{ parts: [{ text: fullPrompt + text }] }],
                     generationConfig: {
@@ -633,9 +641,26 @@ BROUILLON À RÉÉCRIRE :`;
         }
     }
 
+    function draftGuard(content) {
+        const {iframe,body,elements}=content;
+        if(!body || !iframe)return ()=>true;
+        const html=body.innerHTML, page=location.href;
+        const recipients=()=>[...document.querySelectorAll('#form_document input, #form_document select, #form_document textarea')]
+            .filter(el=>/recipient|destinataire|address|email_to|email_cc|email_bcc|subject/i.test(el.id+' '+el.name))
+            .map(el=>[el.id,el.name,el.value,el.checked]);
+        const before=JSON.stringify(recipients());
+        return ()=>{
+            try{return iframe.isConnected && iframe.contentDocument?.body===body && html===body.innerHTML &&
+                location.href===page && JSON.stringify(recipients())===before &&
+                elements.every(el=>el.parentNode===body);}
+            catch{return false;}
+        };
+    }
+
     async function handleCorrection() {
         const correctionStartedAt = performance.now();
         const btn = document.querySelector('.gemini-correction-btn');
+        if(!btn || btn.disabled)return;
         const originalIcon = btn.innerHTML;
         btn.innerHTML = '<span class="tox-icon tox-tbtn__icon-wrap">⏳</span>';
         btn.disabled = true;
@@ -644,6 +669,8 @@ BROUILLON À RÉÉCRIRE :`;
             const content = getMessageContent();
             if (!content || !content.text) return alert('Écris un brouillon d\'abord.');
 
+            const stillCurrent=draftGuard(content);
+            const unchanged=()=>{if(stillCurrent())return true;showNotification('Le brouillon a changé. Votre texte est conservé.');return false;};
             const examplesStartedAt = performance.now();
             const exemples = await loadExemples();
             const examplesLoadedAt = performance.now();
@@ -658,7 +685,9 @@ BROUILLON À RÉÉCRIRE :`;
             const examplesSelectedAt = performance.now();
             const fullPrompt = buildPrompt(exemplesPertinents, content.recipient, content.context, priorityData.instructions, collaboratorSignature);
 
+            if(!unchanged())return;
             const result = await callGemini(draftForGemini, fullPrompt);
+            if(!unchanged())return;
             const geminiCompletedAt = performance.now();
 
             console.debug('[GeminiCorrector] timings', {
@@ -676,6 +705,7 @@ BROUILLON À RÉÉCRIRE :`;
             if (result.corps) {
                 result.corps = enforceCollaboratorSignature(result.corps, collaboratorSignature);
                 replaceMessageContent(content, result.corps);
+                if(content.body)content.body.dispatchEvent(new Event('input',{bubbles:true}));
             }
 
             if (result.objet) {
