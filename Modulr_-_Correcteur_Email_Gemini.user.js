@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Modulr - Correcteur Email Gemini
 // @namespace    http://tampermonkey.net/
-// @version      3.4.3
+// @version      3.4.4
 // @description  Corrige le corps des emails via Gemini dans Modulr - Style professionnel LTOA avec base d'exemples anonymisée
 // @author       Mainteneurs du projet
 // @match        https://courtage.modulr.fr/fr/scripts/documents/documents_send.php*
@@ -646,7 +646,7 @@ BROUILLON À RÉÉCRIRE :`;
         if(!body || !iframe)return ()=>true;
         const html=body.innerHTML, page=location.href;
         const recipients=()=>[...document.querySelectorAll('#form_document input, #form_document select, #form_document textarea')]
-            .filter(el=>/recipient|destinataire|address|email_to|email_cc|email_bcc|subject/i.test(el.id+' '+el.name))
+            .filter(el=>/recipient|destinataire|address|email_to|email_cc|email_bcc|subject|send_mail|send_email_from|signature/i.test(el.id+' '+el.name))
             .map(el=>[el.id,el.name,el.value,el.checked]);
         const before=JSON.stringify(recipients());
         return ()=>{
