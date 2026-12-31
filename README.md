@@ -3,11 +3,11 @@
 <!-- LTOA-INSTALLATION-START -->
 ## Liens d'installation et de mise à jour
 
-Liens publics vérifiés sans connexion GitHub le 4 novembre 2026. Partager le lien « Installer » du script souhaité.
+Le lien « Installer » permet d’installer ou de mettre à jour le correcteur tant que le dépôt est public.
 
 | Fichier | Version | Installation / `@downloadURL` | `@updateURL` |
 |---|---|---|---|
-| `Modulr_-_Correcteur_Email_Gemini.user.js` | 3.4.1 | [Installer](https://raw.githubusercontent.com/BiggerThanTheMall/modulr-gemini-email-corrector/main/Modulr_-_Correcteur_Email_Gemini.user.js) | [Vérifier la version](https://raw.githubusercontent.com/BiggerThanTheMall/modulr-gemini-email-corrector/main/Modulr_-_Correcteur_Email_Gemini.user.js) |
+| `Modulr_-_Correcteur_Email_Gemini.user.js` | 3.4.5 | [Installer](https://raw.githubusercontent.com/BiggerThanTheMall/modulr-gemini-email-corrector/main/Modulr_-_Correcteur_Email_Gemini.user.js) | [Vérifier la version](https://raw.githubusercontent.com/BiggerThanTheMall/modulr-gemini-email-corrector/main/Modulr_-_Correcteur_Email_Gemini.user.js) |
 
 ### Si le lien affiche du code au lieu d'ouvrir l'installation
 
@@ -21,6 +21,16 @@ Une modification du code sur GitHub doit être accompagnée d'une augmentation d
 
 Documentation officielle : [import depuis une URL](https://www.tampermonkey.net/faq.php?q=Q106), [version du script](https://www.tampermonkey.net/documentation.php?q=version), [adresses de mise à jour](https://www.tampermonkey.net/documentation.php?q=update_url).
 <!-- LTOA-INSTALLATION-END -->
+
+## Version 3.4.5
+
+Le script contient les 50 modèles génériques et en sélectionne jusqu’à 15 par correction. Seule l’API Gemini est appelée pendant la correction. La clé Gemini reste enregistrée dans Tampermonkey. Le script efface les anciens caches d’exemples au démarrage.
+
+Après la mise à jour, rechargez la page de rédaction ModulR et survolez le bouton de correction pour vérifier la version. Vous pouvez aussi la lire dans le tableau de bord Tampermonkey.
+
+Si le dépôt devient privé, les installations de la version 3.4.5 continuent à utiliser les modèles intégrés. Les liens publics d’installation et de mise à jour cessent de fonctionner sans accès autorisé.
+
+Le fichier `exemples-emails-anonymises.txt` est conservé pour les versions antérieures et les tests. Pour modifier les modèles, synchroniser ce fichier et la constante `EMBEDDED_EXAMPLES`, puis augmenter la version du script.
 
 ## Correctif 3.4.1
 

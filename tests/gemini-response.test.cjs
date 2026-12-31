@@ -14,8 +14,10 @@ function setup(responses = []) {
     const writes = [];
     const button = { innerHTML: 'robot', disabled: false };
     const subject = { value: '', dispatchEvent() {} };
+    const storage = new Map([['gemini_api_key', 'test-key']]);
     const context = vm.createContext({
-        GM_getValue: () => 'test-key', GM_setValue() {},
+        GM_getValue: (key, fallback) => storage.has(key) ? storage.get(key) : fallback,
+        GM_setValue: (key, value) => storage.set(key, value),
         GM_xmlhttpRequest(request) {
             requests.push(request);
             const data = responses.shift();
@@ -32,17 +34,16 @@ function setup(responses = []) {
     });
     const expose = `
         globalThis.api = { parseEmailResponse, readGeminiResponse, callGemini, replaceMessageContent,
-            handleCorrection,
+            handleCorrection, EMBEDDED_EXAMPLES, buildExampleCandidates, clearLegacyExampleCaches, addButtonToEditor,
             mockEditor() {
                 getMessageContent = () => ({ text: 'Bonjour, le devis est disponible.', context: '' });
-                loadExemples = async () => '';
                 replaceMessageContent = (_, text) => writes.push(text);
             }
         };
     `;
     context.writes = writes;
     vm.runInContext(source.replace('    init();', expose), context);
-    return { api: context.api, requests, alerts, writes, button, subject };
+    return { api: context.api, requests, alerts, writes, button, subject, storage, context };
 }
 
 test('valid JSON and complete Markdown envelopes decode line breaks', () => {
@@ -128,4 +129,55 @@ test('plain text is HTML-escaped before editor insertion', () => {
     const body = { querySelector: () => null, innerHTML: '' };
     api.replaceMessageContent({ body, useFullBody: true }, 'Montant < 100 € & délai > 2 jours\n\n<script>alert(1)</script>');
     assert.equal(body.innerHTML, '<div>Montant &lt; 100 € &amp; délai &gt; 2 jours</div><div><br></div><div>&lt;script&gt;alert(1)&lt;/script&gt;</div>');
+});
+
+test('all 50 local templates match the reviewed reference and can be selected', () => {
+    const { api } = setup();
+    const reference = fs.readFileSync(path.join(__dirname, '../exemples-emails-anonymises.txt'), 'utf8');
+    assert.equal(api.EMBEDDED_EXAMPLES, reference.replace(/\r\n/g, '\n'));
+    assert.equal(api.buildExampleCandidates(api.EMBEDDED_EXAMPLES).length, 50);
+    assert.doesNotMatch(source, /@connect\s+raw\.githubusercontent\.com|@require\s|@resource\s/);
+});
+
+test('both fresh installs and upgrades use only Gemini with local examples', async () => {
+    for (const upgrade of [false, true]) {
+        const { api, storage, requests, writes } = setup([candidate(JSON.stringify(email))]);
+        const keys = ['exemples_cache', 'exemples_cache_full_v2', 'exemples_cache_generic_v3'];
+        if (upgrade) {
+            for (const key of keys) {
+                storage.set(key, 'STALE_EXAMPLE');
+                storage.set(key + '_time', Date.now());
+            }
+        }
+        api.clearLegacyExampleCaches();
+        assert.equal(storage.get('gemini_api_key'), 'test-key');
+        for (const key of keys) {
+            assert.ok(!storage.get(key));
+            assert.ok(!storage.get(key + '_time'));
+        }
+        api.mockEditor();
+        await api.handleCorrection();
+        assert.equal(writes[0], email.corps);
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].method, 'POST');
+        assert.equal(new URL(requests[0].url).hostname, 'generativelanguage.googleapis.com');
+        const prompt = JSON.parse(requests[0].data).contents[0].parts[0].text;
+        const count = (prompt.match(/--- EXEMPLE \d+ ---/g) || []).length;
+        assert.ok(count > 0 && count <= 15);
+        assert.doesNotMatch(prompt, /STALE_EXAMPLE/);
+    }
+});
+
+test('the editor tooltip reports the installed version when available', () => {
+    const { api, context } = setup();
+    const version = source.match(/@version\s+(\S+)/)[1];
+    context.GM_info = { script: { version } };
+    let added;
+    context.document.createElement = () => ({
+        setAttribute() {},
+        appendChild(el) { added = el; }
+    });
+    const toolbar = { appendChild() {} };
+    api.addButtonToEditor({ querySelector: s => s === '.tox-toolbar' ? toolbar : null });
+    assert.equal(added.title, 'Corriger avec Gemini · v' + version);
 });
